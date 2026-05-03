@@ -1,0 +1,438 @@
+﻿<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>紙張燃燒模型</title>
+  <style>
+    :root {
+      --bg1: #f7efe0;
+      --bg2: #e9d9bb;
+      --ink: #2f2a21;
+      --accent: #c94b24;
+      --btn: #1f6f78;
+      --btn-hover: #185a61;
+      --steam: rgba(220, 235, 240, 0.9);
+      --gas: rgba(120, 130, 135, 0.8);
+      --ash: #8a8a8a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle at 20% 10%, var(--bg1), var(--bg2));
+      color: var(--ink);
+      font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+      padding: 20px;
+    }
+
+    .card {
+      width: min(760px, 96vw);
+      background: rgba(255, 255, 255, 0.66);
+      border: 2px solid rgba(0, 0, 0, 0.08);
+      border-radius: 18px;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.12);
+      padding: 20px;
+    }
+
+    h1 {
+      font-size: clamp(1.4rem, 2.5vw, 1.9rem);
+      margin: 0 0 10px;
+    }
+
+    p.desc {
+      margin: 0 0 14px;
+      line-height: 1.5;
+    }
+
+    .stage {
+      position: relative;
+      height: 320px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #fffef9 0%, #f1eadf 100%);
+      border: 1px solid rgba(0, 0, 0, 0.1);
+      overflow: hidden;
+    }
+
+    .table {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 80px;
+      background: linear-gradient(180deg, #8d6238, #6f4d2e);
+    }
+
+    .paper {
+      position: absolute;
+      left: 50%;
+      top: 140px;
+      width: 160px;
+      height: 100px;
+      margin-left: -80px;
+      background: #fff;
+      border: 2px solid #d7d7d7;
+      border-radius: 6px;
+      box-shadow: 0 10px 12px rgba(0, 0, 0, 0.16);
+      transform-origin: center bottom;
+      transition: transform 1s ease, filter 1s ease, opacity 1s ease;
+    }
+
+    .paper::before {
+      content: "紙張";
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      color: #858585;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .paper.burning {
+      filter: brightness(0.7) sepia(0.8);
+      transform: scale(0.95) rotate(-2deg);
+    }
+
+    .paper.gone {
+      opacity: 0;
+      transform: translateY(18px) scale(0.7);
+    }
+
+    .lighter {
+      position: absolute;
+      left: calc(50% + 95px);
+      top: 185px;
+      width: 28px;
+      height: 70px;
+      background: #3e9ec3;
+      border-radius: 6px;
+      border: 2px solid #266d87;
+    }
+
+    .lighter::before {
+      content: "";
+      position: absolute;
+      left: 5px;
+      top: -10px;
+      width: 16px;
+      height: 12px;
+      background: #757575;
+      border-radius: 3px;
+    }
+
+    .flame {
+      position: absolute;
+      left: calc(50% + 82px);
+      top: 154px;
+      width: 20px;
+      height: 34px;
+      background: radial-gradient(circle at 50% 70%, #ffe385 0%, #ff9a2e 50%, #d14200 100%);
+      border-radius: 50% 50% 60% 60% / 60% 60% 40% 40%;
+      opacity: 0;
+      transform: scale(0.8);
+      transform-origin: center bottom;
+    }
+
+    .flame.on {
+      opacity: 1;
+      animation: flicker 0.25s infinite alternate;
+    }
+
+    @keyframes flicker {
+      from { transform: scale(0.9) translateY(0); }
+      to { transform: scale(1.05) translateY(-2px); }
+    }
+
+    .steam, .gas {
+      position: absolute;
+      bottom: 92px;
+      left: 50%;
+      width: 26px;
+      height: 26px;
+      margin-left: -13px;
+      border-radius: 50%;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .steam {
+      background: var(--steam);
+    }
+
+    .gas {
+      background: var(--gas);
+    }
+
+    .rise {
+      animation: rise 2.4s linear forwards;
+    }
+
+    @keyframes rise {
+      0% { transform: translate(0, 0) scale(0.6); opacity: 0.95; }
+      100% { transform: translate(var(--dx), -180px) scale(1.4); opacity: 0; }
+    }
+
+    .ash {
+      position: absolute;
+      left: 50%;
+      top: 215px;
+      width: 150px;
+      height: 28px;
+      margin-left: -75px;
+      background: linear-gradient(180deg, #a4a4a4 0%, #777 100%);
+      border-radius: 45% 55% 50% 50%;
+      box-shadow: inset 0 -4px 8px rgba(0, 0, 0, 0.2);
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 1s ease, transform 1s ease;
+    }
+
+    .ash.show {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .labels {
+      position: absolute;
+      right: 14px;
+      top: 12px;
+      font-size: 0.95rem;
+      line-height: 1.55;
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(0, 0, 0, 0.08);
+      border-radius: 10px;
+      padding: 8px 10px;
+      max-width: 220px;
+    }
+
+    .labels span {
+      display: block;
+      opacity: 1;
+      transition: opacity 0.4s ease;
+    }
+
+    .labels span.on { opacity: 1; font-weight: 700; }
+
+    .labels .answer-text {
+      color: #c01818;
+      font-weight: 900;
+    }
+
+    .reveal-answer {
+      border: 0;
+      background: #f1ead6;
+      color: #5c441b;
+      border-radius: 8px;
+      padding: 2px 8px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      margin-left: 6px;
+    }
+
+    .reveal-answer:hover {
+      background: #e4d7b7;
+    }
+
+    .answer-text {
+      font-weight: 900;
+      color: #000;
+    }
+
+    .answer-hidden .answer-text {
+      display: none;
+    }
+
+    .answer-hidden .answer-blank {
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+
+    .answer-shown .answer-blank,
+    .answer-shown .reveal-answer {
+      display: none;
+    }
+
+    .inline-answer {
+      display: inline;
+      white-space: nowrap;
+    }
+
+    .controls {
+      margin-top: 14px;
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 10px 16px;
+      font-size: 1rem;
+      cursor: pointer;
+      color: #fff;
+      background: var(--btn);
+    }
+
+    button:hover { background: var(--btn-hover); }
+
+    .reset {
+      background: #8a6d3b;
+    }
+
+    .reset:hover { background: #735a30; }
+
+    .note {
+      min-height: 24px;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: #613a1a;
+    }
+
+    @media (max-width: 640px) {
+      .stage { height: 290px; }
+      .paper { top: 126px; }
+      .lighter { top: 171px; }
+      .flame { top: 140px; }
+      .ash { top: 201px; }
+      .labels { font-size: 0.9rem; max-width: 180px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>紙張燃燒模型</h1>
+    <p class="desc">按一次「點火」即可觀察：紙張燃燒後會產生
+      <span id="intro-steam" class="answer-group answer-hidden inline-answer"><span class="answer-blank">＿＿＿＿</span><span class="answer-text">水蒸氣</span><button class="reveal-answer" data-target="intro-steam">點擊揭曉</button></span>、
+      <span id="intro-gas" class="answer-group answer-hidden inline-answer"><span class="answer-blank">＿＿＿＿</span><span class="answer-text">氣體（如二氧化碳）</span><button class="reveal-answer" data-target="intro-gas">點擊揭曉</button></span>、
+      <span id="intro-ash" class="answer-group answer-hidden inline-answer"><span class="answer-blank">＿＿＿＿</span><span class="answer-text">灰燼</span><button class="reveal-answer" data-target="intro-ash">點擊揭曉</button></span>，
+      且無法變回原來的紙張。</p>
+
+    <section class="stage" aria-label="紙張燃燒示意">
+      <div class="labels">
+        <span id="tag-paper" class="on">原本：紙張</span>
+        <span id="tag-steam" class="answer-group answer-hidden">新物質：<span class="answer-blank">＿＿＿＿</span><span class="answer-text">水蒸氣</span><button class="reveal-answer" data-target="tag-steam">點擊揭曉</button></span>
+        <span id="tag-gas" class="answer-group answer-hidden">新物質：<span class="answer-blank">＿＿＿＿</span><span class="answer-text">一些氣體（如二氧化碳）</span><button class="reveal-answer" data-target="tag-gas">點擊揭曉</button></span>
+        <span id="tag-ash" class="answer-group answer-hidden">新物質：<span class="answer-blank">＿＿＿＿</span><span class="answer-text">灰燼</span><button class="reveal-answer" data-target="tag-ash">點擊揭曉</button></span>
+      </div>
+
+      <div id="paper" class="paper"></div>
+      <div class="lighter" aria-hidden="true"></div>
+      <div id="flame" class="flame" aria-hidden="true"></div>
+      <div id="ash" class="ash" aria-hidden="true"></div>
+      <div class="table" aria-hidden="true"></div>
+    </section>
+
+    <div class="controls">
+      <button id="igniteBtn">打火機點火</button>
+      <button id="resetBtn" class="reset">重設</button>
+      <div id="note" class="note" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <script>
+    const stage = document.querySelector('.stage');
+    const paper = document.getElementById('paper');
+    const flame = document.getElementById('flame');
+    const ash = document.getElementById('ash');
+    const igniteBtn = document.getElementById('igniteBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const note = document.getElementById('note');
+
+    const tagPaper = document.getElementById('tag-paper');
+    const tagSteam = document.getElementById('tag-steam');
+    const tagGas = document.getElementById('tag-gas');
+    const tagAsh = document.getElementById('tag-ash');
+    const revealButtons = document.querySelectorAll('.reveal-answer');
+
+    let running = false;
+    let vaporTimer;
+
+    function spawnParticle(type) {
+      const p = document.createElement('div');
+      p.className = `${type} rise`;
+      p.style.left = `calc(50% + ${Math.random() * 80 - 40}px)`;
+      p.style.setProperty('--dx', `${Math.random() * 120 - 60}px`);
+      stage.appendChild(p);
+      p.addEventListener('animationend', () => p.remove());
+    }
+
+    function makeVaporCloud() {
+      spawnParticle('steam');
+      if (Math.random() > 0.35) spawnParticle('gas');
+    }
+
+    function setTag(active) {
+      [tagPaper, tagSteam, tagGas, tagAsh].forEach(t => t.classList.remove('on'));
+      active.forEach(t => t.classList.add('on'));
+    }
+
+    function revealAnswer(tagId) {
+      const tag = document.getElementById(tagId);
+      if (!tag) return;
+      tag.classList.remove('answer-hidden');
+      tag.classList.add('answer-shown');
+    }
+
+    function hideAnswers() {
+      document.querySelectorAll('.answer-group').forEach(tag => {
+        tag.classList.remove('answer-shown');
+        tag.classList.add('answer-hidden');
+      });
+    }
+
+    function ignite() {
+      if (running) return;
+      running = true;
+      igniteBtn.disabled = true;
+      note.textContent = '燃燒中：正產生新物質...';
+
+      flame.classList.add('on');
+      paper.classList.add('burning');
+      setTag([tagPaper]);
+
+      setTimeout(() => {
+        setTag([tagSteam, tagGas]);
+        vaporTimer = setInterval(makeVaporCloud, 200);
+      }, 700);
+
+      setTimeout(() => {
+        paper.classList.add('gone');
+      }, 2000);
+
+      setTimeout(() => {
+        clearInterval(vaporTimer);
+        ash.classList.add('show');
+        flame.classList.remove('on');
+        setTag([tagSteam, tagGas, tagAsh]);
+        note.textContent = '結果：紙張無法回復，燃燒屬不可逆的化學變化。';
+      }, 3600);
+    }
+
+    function reset() {
+      clearInterval(vaporTimer);
+      running = false;
+      igniteBtn.disabled = false;
+      paper.className = 'paper';
+      ash.className = 'ash';
+      flame.className = 'flame';
+      note.textContent = '';
+      setTag([tagPaper]);
+      hideAnswers();
+      stage.querySelectorAll('.steam, .gas').forEach(el => el.remove());
+    }
+
+    igniteBtn.addEventListener('click', ignite);
+    resetBtn.addEventListener('click', reset);
+    revealButtons.forEach(btn => {
+      btn.addEventListener('click', () => revealAnswer(btn.dataset.target));
+    });
+  </script>
+</body>
+</html>
